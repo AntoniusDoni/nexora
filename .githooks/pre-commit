@@ -1,0 +1,21 @@
+#!/bin/bash
+# Pre-commit hook: Run linter before committing
+
+set -e
+
+echo "🔍 Running linter before commit..."
+
+# Run golangci-lint
+if ! go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.5 run ./...; then
+    echo ""
+    echo "❌ Linter failed! Please fix the issues above before committing."
+    echo ""
+    echo "Tips:"
+    echo "  - Run 'make lint' to see all issues"
+    echo "  - Run 'make fmt' to auto-format code"
+    echo ""
+    exit 1
+fi
+
+echo "✅ Linter passed!"
+

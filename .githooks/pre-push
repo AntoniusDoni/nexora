@@ -1,0 +1,83 @@
+#!/bin/bash
+# Pre-push hook: Run linter and test coverage before pushing
+
+set -e
+
+# Minimum coverage percentage required
+MIN_COVERAGE=89
+
+echo "🚀 Running pre-push checks..."
+echo ""
+
+# Step 1: Run linter
+echo "📝 Step 1/2: Running linter..."
+if ! go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.5 run ./...; then
+    echo ""
+    echo "❌ Linter failed! Please fix the issues above before pushing."
+    echo ""
+    echo "Tips:"
+    echo "  - Run 'make lint' to see all issues"
+    echo "  - Run 'make fmt' to auto-format code"
+    echo ""
+    exit 1
+fi
+echo "✅ Linter passed!"
+echo ""
+
+# Step 2: Run tests with coverage
+echo "🧪 Step 2/2: Running tests with coverage check (minimum: ${MIN_COVERAGE}%)..."
+
+# Run tests and capture coverage
+COVERAGE_OUTPUT=$(go test -coverprofile=coverage.out ./... 2>&1) || {
+    echo ""
+    echo "❌ Tests failed!"
+    echo "$COVERAGE_OUTPUT"
+    rm -f coverage.out
+    exit 1
+}
+
+# Check if coverage file was created
+if [ ! -f coverage.out ]; then
+    echo "⚠️  No coverage data generated (no tests found?)"
+    echo "   Skipping coverage check..."
+    echo ""
+    echo "✅ Pre-push checks passed!"
+    exit 0
+fi
+
+# Extract total coverage percentage
+COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
+
+# Clean up coverage file
+rm -f coverage.out
+
+# Check if we got a valid coverage number
+if [ -z "$COVERAGE" ]; then
+    echo "⚠️  Could not calculate coverage (no testable code?)"
+    echo "   Skipping coverage check..."
+    echo ""
+    echo "✅ Pre-push checks passed!"
+    exit 0
+fi
+
+echo "   Coverage: ${COVERAGE}%"
+
+# Compare coverage with minimum required
+# Using awk for floating point comparison
+COVERAGE_OK=$(awk -v cov="$COVERAGE" -v min="$MIN_COVERAGE" 'BEGIN {print (cov >= min) ? "yes" : "no"}')
+
+if [ "$COVERAGE_OK" = "no" ]; then
+    echo ""
+    echo "❌ Code coverage (${COVERAGE}%) is below minimum required (${MIN_COVERAGE}%)!"
+    echo ""
+    echo "Tips:"
+    echo "  - Run 'make test-coverage' to see detailed coverage report"
+    echo "  - Add more tests to increase coverage"
+    echo ""
+    exit 1
+fi
+
+echo "✅ Coverage check passed!"
+echo ""
+echo "🎉 All pre-push checks passed! Proceeding with push..."
+
